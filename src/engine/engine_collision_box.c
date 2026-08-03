@@ -716,7 +716,10 @@ int _boxbox(const mjModel* M, const mjData* D, mjPreContact* con, int g1, int g2
 
 
 
-      if (c3 < penetration * (1 - 1e-12))
+      // the relative tolerance breaks ties in favor of the face axes, so it must always
+      // shrink the threshold; scaling by (1 - 1e-12) grows it when penetration is negative,
+      // which happens whenever the boxes are separated but within a positive margin
+      if (c3 < penetration * (penetration < 0 ? 1 + 1e-12 : 1 - 1e-12))
       {
         penetration = c3;
         for (k = cle1 = 0; k < 3; k++)

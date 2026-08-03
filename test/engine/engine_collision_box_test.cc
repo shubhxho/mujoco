@@ -522,5 +522,66 @@ TEST_F(MjCollisionBoxTest, EdgeContactAtDepthBound) {
   }
 }
 
+// the tie-break tolerance between separating axes is far below single-precision rounding
+#ifndef mjUSESINGLE
+TEST_F(MjCollisionBoxTest, MarginManifoldDoesNotCollapse) {
+  // two boxes whose x axes are exactly parallel: some edge-edge separating axes are
+  // numerically identical to the winning face axis, so the choice between them must not be
+  // left to rounding.  a positive margin lets the boxes collide while still separated, and
+  // picking the edge axis there collapses the manifold on isolated poses of a smooth sweep
+  constexpr char xml[] = R"(
+  <mujoco>
+    <worldbody>
+      <geom type="box" size="0.007 0.007 0.01"/>
+      <geom type="box" size="0.007 0.007 0.01"/>
+    </worldbody>
+  </mujoco>
+  )";
+  char error[1024];
+  MjModelPtr model = LoadModelFromString(xml, error, sizeof(error));
+  ASSERT_THAT(model.get(), NotNull()) << error;
+  MjDataPtr data = MakeData(model);
+  mj_kinematics(model.get(), data.get());
+
+  // geom 0 is axis-aligned and fixed
+  mju_zero3(data->geom_xpos);
+  data->geom_xpos[2] = 0.05;
+  mju_zero(data->geom_xmat, 9);
+  data->geom_xmat[0] = data->geom_xmat[4] = data->geom_xmat[8] = 1;
+
+  const mjtNum margin = 5e-4;
+  const mjtNum axis[3] = {1, 0, 0};
+  const mjtNum pivot[3] = {0, 0.02, 0};
+  const mjtNum arm[3] = {0, 0, 0.06};
+
+  // geom 1 swings into geom 0 about the shared x axis, from grazing to penetrating
+  int nsample = 0;
+  int smallest = mjMAXCONPAIR;
+  for (int i = 0; i < 10001; i++) {
+    mjtNum quat[4];
+    mju_axisAngle2Quat(quat, axis, 0.0905 + i*2e-6);
+    mju_quat2Mat(data->geom_xmat + 9, quat);
+    mju_mulMatVec3(data->geom_xpos + 3, data->geom_xmat + 9, arm);
+    mju_addTo3(data->geom_xpos + 3, pivot);
+
+    mjPreContact precon[mjMAXCONPAIR];
+    int num = mjc_BoxBox(model.get(), data.get(), precon, 0, 1, margin);
+    if (!num) {
+      continue;
+    }
+    nsample++;
+    if (num < smallest) {
+      smallest = num;
+    }
+  }
+
+  // the sweep is in contact almost throughout
+  ASSERT_GT(nsample, 9000);
+
+  // the manifold never collapses to a single point
+  EXPECT_GE(smallest, 2);
+}
+#endif
+
 }  // namespace
 }  // namespace mujoco
