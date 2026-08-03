@@ -100,7 +100,9 @@ GlfwAdapter::GlfwAdapter() {
 #endif
         GlfwAdapterFromWindow(window).OnWindowRefresh();
       });
-  Glfw().glfwSetWindowSizeCallback(
+  // track the framebuffer rather than the window: mjuiState rectangles are in framebuffer pixels,
+  // and the framebuffer callback is the only one emitted for programmatic resizes on Wayland
+  Glfw().glfwSetFramebufferSizeCallback(
       window_, +[](GLFWwindow* window, int width, int height) {
         GlfwAdapterFromWindow(window).OnWindowResize(width, height);
       });

@@ -49,12 +49,12 @@ struct Glfw {
   mjGLFW_DECLARE_SYMBOL(glfwSetClipboardString);
   mjGLFW_DECLARE_SYMBOL(glfwSetCursorPosCallback);
   mjGLFW_DECLARE_SYMBOL(glfwSetDropCallback);
+  mjGLFW_DECLARE_SYMBOL(glfwSetFramebufferSizeCallback);
   mjGLFW_DECLARE_SYMBOL(glfwSetKeyCallback);
   mjGLFW_DECLARE_SYMBOL(glfwSetMouseButtonCallback);
   mjGLFW_DECLARE_SYMBOL(glfwSetScrollCallback);
   mjGLFW_DECLARE_SYMBOL(glfwSetWindowMonitor);
   mjGLFW_DECLARE_SYMBOL(glfwSetWindowRefreshCallback);
-  mjGLFW_DECLARE_SYMBOL(glfwSetWindowSizeCallback);
   mjGLFW_DECLARE_SYMBOL(glfwSetWindowTitle);
   mjGLFW_DECLARE_SYMBOL(glfwSetWindowUserPointer);
   mjGLFW_DECLARE_SYMBOL(glfwSwapBuffers);
