@@ -48,8 +48,10 @@
 #include <pxr/base/gf/vec3d.h>
 #include <pxr/base/tf/staticData.h>
 #include <pxr/base/tf/staticTokens.h>
+#include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/types.h>
+#include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/common.h>
 #include <pxr/usd/usd/prim.h>
@@ -114,6 +116,25 @@ struct UsdCaches {
 };
 
 constexpr const char* kUsdPrimPathKey = "usd_primpath";
+
+// Returns a model name for the stage, or an empty string if the stage carries
+// no usable name. The writer names the default prim after the model, so that
+// name is preferred; the root layer file name is only a fallback.
+std::string GetStageModelName(const pxr::UsdStageRefPtr& stage) {
+  if (pxr::UsdPrim default_prim = stage->GetDefaultPrim()) {
+    std::string display_name = default_prim.GetDisplayName();
+    return display_name.empty() ? default_prim.GetName().GetString()
+                                : display_name;
+  }
+
+  if (pxr::SdfLayerHandle root_layer = stage->GetRootLayer()) {
+    // The layer display name is the base name of the identifier, extension
+    // included.
+    return pxr::TfStringGetBeforeSuffix(root_layer->GetDisplayName());
+  }
+
+  return "";
+}
 
 void SetUsdPrimPathUserValue(mjsElement* element,
                              const pxr::SdfPath& prim_path) {
@@ -1885,6 +1906,12 @@ void ParseUsdGeomGprim(mjSpec* spec, const pxr::UsdPrim& gprim,
     }
   }
 
+  // Colliders with collisionEnabled off are decoded here, and they still carry
+  // MuJoCo collision metadata that has to survive the round trip.
+  if (gprim.HasAPI<pxr::MjcPhysicsCollisionAPI>()) {
+    ParseMjcPhysicsCollisionAPI(geom, pxr::MjcPhysicsCollisionAPI(gprim));
+  }
+
   if (gprim.HasAPI<pxr::MjcPhysicsImageableAPI>()) {
     auto imageable_api = pxr::MjcPhysicsImageableAPI(gprim);
     auto group_attr = imageable_api.GetGroupAttr();
@@ -2312,9 +2339,12 @@ void ParseUsdPhysicsJoint(mjSpec* spec, const pxr::UsdPrim& prim, mjsBody* body,
       mj_joint->axis[2] = 1;
     }
 
+    // The limit attributes fall back to -inf and inf, so Get succeeds even
+    // when no limits are authored. An unbounded range means unlimited.
     float lower, upper;
     if (revolute.GetLowerLimitAttr().Get(&lower) &&
-        revolute.GetUpperLimitAttr().Get(&upper)) {
+        revolute.GetUpperLimitAttr().Get(&upper) &&
+        (std::isfinite(lower) || std::isfinite(upper))) {
       mj_joint->limited = mjLIMITED_TRUE;
       if (spec->compiler.degree) {
         mj_joint->range[0] = lower;
@@ -2341,9 +2371,11 @@ void ParseUsdPhysicsJoint(mjSpec* spec, const pxr::UsdPrim& prim, mjsBody* body,
       mj_joint->axis[1] = 0;
       mj_joint->axis[2] = 1;
     }
+    // See the revolute case above for why the range is checked.
     float lower, upper;
     if (prismatic.GetLowerLimitAttr().Get(&lower) &&
-        prismatic.GetUpperLimitAttr().Get(&upper)) {
+        prismatic.GetUpperLimitAttr().Get(&upper) &&
+        (std::isfinite(lower) || std::isfinite(upper))) {
       mj_joint->limited = mjLIMITED_TRUE;
       mj_joint->range[0] = lower;
       mj_joint->range[1] = upper;
@@ -2589,6 +2621,12 @@ void PopulateSpecFromTree(pxr::UsdStageRefPtr stage, mjSpec* spec,
 
 mjSpec* ParseStage(const pxr::UsdStageRefPtr stage) {
   mjSpec* spec = mj_makeSpec();
+
+  // Keep the default name from mj_makeSpec if the stage has nothing better.
+  std::string model_name = GetStageModelName(stage);
+  if (!model_name.empty()) {
+    mjs_setString(spec->modelname, model_name.c_str());
+  }
 
   std::unique_ptr<Node> root = BuildKinematicTree(stage);
 
