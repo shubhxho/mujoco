@@ -363,6 +363,66 @@ class CapsuleCollisionTest(parameterized.TestCase):
     for field in dataclasses.fields(Contact):
       _assert_attr_eq(dx._impl.contact, d.contact, field.name, name, 1e-4)
 
+  # capsule axis tilted 24 degrees from the normal of a tilted plane: the
+  # projection of the axis onto the plane is short but well defined
+  _TILTED_CAP_PLANE = """
+    <mujoco>
+      <worldbody>
+        <geom size="40 40 40" type="plane" zaxis="0.3 0.4 0.8660254"/>
+        <body pos="0.108 0.144 0.3117691" euler="0 25 0">
+          <joint type="free"/>
+          <geom fromto="0 0 -0.3 0 0 0.3" size="0.1" type="capsule"/>
+        </body>
+      </worldbody>
+    </mujoco>
+  """
+
+  def test_capsule_plane_tilted_frame(self):
+    """Tests the contact frame of a capsule nearly upright on a tilted plane."""
+    d, dx = _collide(self._TILTED_CAP_PLANE)
+
+    self.assertLen(d.contact.dist, 1)
+    self.assertLess(dx._impl.contact.dist.min(), 0)
+    frame = np.array(dx._impl.contact.frame)
+    for f in frame:
+      np.testing.assert_allclose(f @ f.T, np.eye(3), atol=1e-5)
+    # both contacts share the frame that mujoco assigns to the active one
+    np.testing.assert_allclose(
+        frame, [d.contact.frame[0].reshape((3, 3))] * 2, atol=1e-5
+    )
+
+  # capsule axis exactly along the plane normal: the projection vanishes
+  _UPRIGHT_CAP_PLANE = """
+    <mujoco>
+      <worldbody>
+        <geom size="40 40 40" type="plane"/>
+        <body pos="0 0 0.39">
+          <joint type="free"/>
+          <geom fromto="0 0 -0.3 0 0 0.3" size="0.1" type="capsule"/>
+        </body>
+      </worldbody>
+    </mujoco>
+  """
+
+  def test_capsule_plane_axis_along_normal(self):
+    """Tests the degenerate frame of a capsule standing on a plane."""
+    m = mujoco.MjModel.from_xml_string(self._UPRIGHT_CAP_PLANE)
+    mx = mjx.put_model(m)
+    dx = mjx.put_data(m, mujoco.MjData(m))
+
+    def frame_sum(qpos):
+      dxi = mjx.collision(mx, mjx.kinematics(mx, dx.replace(qpos=qpos)))
+      return dxi._impl.contact.frame.sum()
+
+    dxc = jax.jit(mjx.collision)(mx, jax.jit(mjx.kinematics)(mx, dx))
+    frame = np.array(dxc._impl.contact.frame)
+    self.assertTrue(np.isfinite(frame).all())
+    for f in frame:
+      np.testing.assert_allclose(f @ f.T, np.eye(3), atol=1e-5)
+
+    grad = jax.jit(jax.grad(frame_sum))(dx.qpos)
+    self.assertTrue(np.isfinite(np.array(grad)).all())
+
   _PARALLEL_CAP = """
     <mujoco>
       <worldbody>

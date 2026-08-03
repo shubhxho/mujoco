@@ -72,8 +72,9 @@ def plane_capsule(plane: GeomInfo, cap: GeomInfo) -> Collision:
   n, axis = plane.mat[:, 2], cap.mat[:, 2]
   # align contact frames with capsule axis
   b, b_norm = math.normalize_with_norm(axis - n * jp.dot(n, axis))
-  y, z = jp.array([0.0, 1.0, 0.0]), jp.array([0.0, 0.0, 1.0])
-  b = jp.where(b_norm < 0.5, jp.where((-0.5 < n[1]) & (n[1] < 0.5), y, z), b)
+  # capsule axis parallel to plane normal: no preferred tangent, fall back to
+  # the same convention as plane_sphere
+  b = jp.where(b_norm < 1e-12, math.orthogonals(n)[0], b)
   frame = jp.array([[n, b, jp.cross(n, b)]])
   segment = axis * cap.size[1]
   collisions = []
