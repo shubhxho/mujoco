@@ -84,6 +84,49 @@ endif()
 
 option(MUJOCO_BUILD_MACOS_FRAMEWORKS "Build libraries as macOS Frameworks" OFF)
 
+# Put a plugin library where the executables that auto-load plugins look for it, which is a
+# "mujoco_plugin" directory next to the executable itself, in the build tree as well as in the
+# install tree. Without this, plugins are built alongside the other libraries and are never found.
+function(mujoco_setup_plugin target)
+  # macOS Framework builds lay out the application bundle by hand, leave their plugins alone
+  if(APPLE AND MUJOCO_BUILD_MACOS_FRAMEWORKS)
+    return()
+  endif()
+
+  # multi-config generators only append the configuration to an output directory that holds no
+  # generator expression, so it has to be spelled out here
+  if(CMAKE_CONFIGURATION_TYPES)
+    set(plugin_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/mujoco_plugin")
+  else()
+    set(plugin_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/mujoco_plugin")
+  endif()
+
+  set_target_properties(
+    ${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${plugin_dir}"
+                         RUNTIME_OUTPUT_DIRECTORY "${plugin_dir}"
+  )
+
+  # the plugin now sits one level deeper than the other binaries, so it needs its own RPATH
+  include(TargetAddRpath)
+  target_add_rpath(
+    TARGETS
+    ${target}
+    INSTALL_DIRECTORY
+    "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/mujoco_plugin"
+    LIB_DIRS
+    "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}"
+    DEPENDS
+    MUJOCO_ENABLE_RPATH
+  )
+
+  # nothing links against a plugin, so only the loadable artifact is installed
+  install(
+    TARGETS ${target}
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}/mujoco_plugin" COMPONENT runtime
+    LIBRARY DESTINATION "${CMAKE_INSTALL_BINDIR}/mujoco_plugin" COMPONENT runtime
+  )
+endfunction()
+
 # Get some extra link options.
 include(MujocoLinkOptions)
 get_mujoco_extra_link_options(EXTRA_LINK_OPTIONS)

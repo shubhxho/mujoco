@@ -159,25 +159,6 @@ install_mujoco() {
 }
 
 
-copy_plugins_posix() {
-    echo "Copying plugins..."
-    mkdir -p ${TMPDIR}/mujoco_install/mujoco_plugin &&
-    cp lib/libactuator.* ${TMPDIR}/mujoco_install/mujoco_plugin &&
-    cp lib/libelasticity.* ${TMPDIR}/mujoco_install/mujoco_plugin &&
-    cp lib/libsensor.* ${TMPDIR}/mujoco_install/mujoco_plugin &&
-    cp lib/libsdf_plugin.* ${TMPDIR}/mujoco_install/mujoco_plugin
-}
-
-
-copy_plugins_window() {
-    echo "Copying plugins..."
-    mkdir -p ${TMPDIR}/mujoco_install/mujoco_plugin &&
-    cp bin/Release/actuator.dll ${TMPDIR}/mujoco_install/mujoco_plugin &&
-    cp bin/Release/elasticity.dll ${TMPDIR}/mujoco_install/mujoco_plugin &&
-    cp bin/Release/sensor.dll ${TMPDIR}/mujoco_install/mujoco_plugin
-}
-
-
 configure_samples() {
     echo "Configuring samples..."
     # Samples are tiny, so they keep the default IPO/LTO: disabling it saves no
@@ -266,7 +247,7 @@ build_python_bindings() {
     export CCACHE_BASEDIR="${TMPDIR}"
     export CCACHE_SLOPPINESS="time_macros,include_file_mtime,include_file_ctime,pch_defines,locale"
     MUJOCO_PATH="${TMPDIR}/mujoco_install" \
-    MUJOCO_PLUGIN_PATH="${TMPDIR}/mujoco_install/mujoco_plugin" \
+    MUJOCO_PLUGIN_PATH="${TMPDIR}/mujoco_install/bin/mujoco_plugin" \
     MUJOCO_CMAKE_ARGS="-DCMAKE_INTERPROCEDURAL_OPTIMIZATION:BOOL=OFF ${CCACHE_ARGS} ${CMAKE_ARGS}" \
     pip wheel -v --no-deps mujoco-*.tar.gz
 }
