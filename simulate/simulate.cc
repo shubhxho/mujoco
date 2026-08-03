@@ -3161,6 +3161,10 @@ void Simulate::RenderLoop() {
   }
 
   this->exitrequest.store(2);
+
+  // release threads blocked in UpdateHField, UpdateMesh or UpdateTexture:
+  // the render loop is gone and will never consume their upload request
+  cond_upload_.notify_all();
 }
 
 // add state to history buffer
@@ -3221,7 +3225,9 @@ void Simulate::UpdateHField(int hfieldid) {
     return;
   }
   hfield_upload_ = hfieldid;
-  cond_upload_.wait(lock, [this]() { return hfield_upload_ == -1; });
+  cond_upload_.wait(lock, [this]() {
+    return hfield_upload_ == -1 || exitrequest.load();
+  });
 }
 
 void Simulate::UpdateMesh(int meshid) {
@@ -3230,7 +3236,9 @@ void Simulate::UpdateMesh(int meshid) {
     return;
   }
   mesh_upload_ = meshid;
-  cond_upload_.wait(lock, [this]() { return mesh_upload_ == -1; });
+  cond_upload_.wait(lock, [this]() {
+    return mesh_upload_ == -1 || exitrequest.load();
+  });
 }
 
 void Simulate::UpdateTexture(int texid) {
@@ -3239,6 +3247,8 @@ void Simulate::UpdateTexture(int texid) {
     return;
   }
   texture_upload_ = texid;
-  cond_upload_.wait(lock, [this]() { return texture_upload_ == -1; });
+  cond_upload_.wait(lock, [this]() {
+    return texture_upload_ == -1 || exitrequest.load();
+  });
 }
 }  // namespace mujoco
