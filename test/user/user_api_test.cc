@@ -3190,6 +3190,139 @@ TEST_F(MujocoTest, ApplyNameSpaceToDefaults) {
   mj_deleteVFS(vfs.get());
 }
 
+TEST_F(MujocoTest, AttachDefaultsWithoutPrefix) {
+  static constexpr char xml_p[] = R"(
+  <mujoco>
+    <default>
+      <default class="parent_class">
+        <geom size="2" rgba="1 0 0 1"/>
+      </default>
+    </default>
+
+    <worldbody>
+      <frame name="frame"/>
+      <geom name="parent_geom" class="parent_class"/>
+    </worldbody>
+  </mujoco>)";
+
+  static constexpr char xml_c[] = R"(
+  <mujoco>
+    <default>
+      <default class="child_class">
+        <geom size="3" rgba="0 1 0 1"/>
+      </default>
+    </default>
+
+    <worldbody>
+      <body name="body">
+        <geom name="child_geom" class="child_class"/>
+      </body>
+    </worldbody>
+  </mujoco>)";
+
+  std::array<char, 1024> err;
+  mjSpec* parent = mj_parseXMLString(xml_p, 0, err.data(), err.size());
+  ASSERT_THAT(parent, NotNull()) << err.data();
+  mjSpec* child = mj_parseXMLString(xml_c, 0, err.data(), err.size());
+  ASSERT_THAT(child, NotNull()) << err.data();
+
+  // attach without prefix and suffix
+  mjsElement* attached = mjs_attach(mjs_findFrame(parent, "frame")->element,
+                                    mjs_findBody(child, "body")->element, "", "");
+  ASSERT_THAT(attached, NotNull()) << mjs_getError(parent);
+
+  // the root class of the child is merged, its named class is kept
+  EXPECT_THAT(mjs_findDefault(parent, "parent_class"), NotNull());
+  EXPECT_THAT(mjs_findDefault(parent, "child_class"), NotNull());
+
+  mjModel* model = mj_compile(parent, 0);
+  ASSERT_THAT(model, NotNull()) << mjs_getError(parent);
+
+  // the saved model has no anonymous default class
+  std::array<char, 4096> saved;
+  ASSERT_EQ(mj_saveXMLString(parent, saved.data(), saved.size(), err.data(), err.size()), 0)
+      << err.data();
+  EXPECT_THAT(saved.data(), HasSubstr("class=\"child_class\""));
+
+  // the reloaded model gets the values of both classes
+  MjModelPtr reloaded = LoadModelFromString(saved.data(), err.data(), err.size());
+  ASSERT_THAT(reloaded.get(), NotNull()) << err.data();
+  int parent_geom = mj_name2id(reloaded.get(), mjOBJ_GEOM, "parent_geom");
+  int child_geom = mj_name2id(reloaded.get(), mjOBJ_GEOM, "child_geom");
+  ASSERT_GE(parent_geom, 0);
+  ASSERT_GE(child_geom, 0);
+  EXPECT_EQ(reloaded->geom_size[3*parent_geom], 2);
+  EXPECT_EQ(reloaded->geom_size[3*child_geom], 3);
+  EXPECT_EQ(reloaded->geom_rgba[4*parent_geom], 1);
+  EXPECT_EQ(reloaded->geom_rgba[4*child_geom+1], 1);
+
+  mj_deleteModel(model);
+  mj_deleteSpec(child);
+  mj_deleteSpec(parent);
+}
+
+TEST_F(MujocoTest, AttachRepeatedDefaultName) {
+  static constexpr char xml_p[] = R"(
+  <mujoco>
+    <default>
+      <default class="shared">
+        <geom size="2"/>
+      </default>
+    </default>
+
+    <worldbody>
+      <frame name="frame"/>
+      <geom name="parent_geom" class="shared"/>
+    </worldbody>
+  </mujoco>)";
+
+  static constexpr char xml_c[] = R"(
+  <mujoco>
+    <default>
+      <default class="shared">
+        <geom size="3"/>
+      </default>
+    </default>
+
+    <worldbody>
+      <body name="body">
+        <geom name="child_geom" class="shared"/>
+      </body>
+    </worldbody>
+  </mujoco>)";
+
+  std::array<char, 1024> err;
+  mjSpec* parent = mj_parseXMLString(xml_p, 0, err.data(), err.size());
+  ASSERT_THAT(parent, NotNull()) << err.data();
+  mjSpec* child = mj_parseXMLString(xml_c, 0, err.data(), err.size());
+  ASSERT_THAT(child, NotNull()) << err.data();
+
+  // the two classes have the same name, the one of the parent is kept
+  mjsElement* attached = mjs_attach(mjs_findFrame(parent, "frame")->element,
+                                    mjs_findBody(child, "body")->element, "", "");
+  ASSERT_THAT(attached, NotNull()) << mjs_getError(parent);
+
+  mjModel* model = mj_compile(parent, 0);
+  ASSERT_THAT(model, NotNull()) << mjs_getError(parent);
+
+  // the merge does not change the sizes of the geoms
+  std::array<char, 4096> saved;
+  ASSERT_EQ(mj_saveXMLString(parent, saved.data(), saved.size(), err.data(), err.size()), 0)
+      << err.data();
+  MjModelPtr reloaded = LoadModelFromString(saved.data(), err.data(), err.size());
+  ASSERT_THAT(reloaded.get(), NotNull()) << err.data();
+  int parent_geom = mj_name2id(reloaded.get(), mjOBJ_GEOM, "parent_geom");
+  int child_geom = mj_name2id(reloaded.get(), mjOBJ_GEOM, "child_geom");
+  ASSERT_GE(parent_geom, 0);
+  ASSERT_GE(child_geom, 0);
+  EXPECT_EQ(reloaded->geom_size[3*parent_geom], 2);
+  EXPECT_EQ(reloaded->geom_size[3*child_geom], 3);
+
+  mj_deleteModel(model);
+  mj_deleteSpec(child);
+  mj_deleteSpec(parent);
+}
+
 TEST_F(MujocoTest, DetachDefault) {
   static constexpr char xml_c[] = R"(
   <mujoco>

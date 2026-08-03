@@ -652,8 +652,28 @@ mjCModel& mjCModel::operator-=(const mjCBody& subtree) {
 
 
 
-// add default tree to this model
+// add default tree to this model, taking ownership of the subtree
 mjCModel& mjCModel::operator+=(mjCDef& subtree) {
+  // merge with the class of the same name if there is one: this always happens for the root class
+  // of a spec attached without prefix and suffix, since every root class is called 'main'
+  mjCDef* existing = FindDefault(subtree.name);
+  if (existing && existing != &subtree) {
+    // move the children of the discarded class under the class that survives, unless a class of
+    // the same name is already there: those are merged in turn and must not be linked here, since
+    // the recursive call destroys them
+    for (auto def : subtree.child) {
+      mjCDef* twin = FindDefault(def->name);
+      if (!twin || twin == def) {
+        def->parent = existing;
+        existing->child.push_back(def);
+      }
+      *this += *def;  // triggers recursive call
+    }
+    subtree.child.clear();
+    delete &subtree;
+    return *this;
+  }
+
   defaults_.push_back(&subtree);
   def_map[subtree.name] = &subtree;
   subtree.model = this;
