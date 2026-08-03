@@ -1103,5 +1103,37 @@ TEST_F(DelayBufferTest, ActuatorDelayBufferSizes) {
   EXPECT_EQ(m->actuator_historyadr[2], 8);
 }
 
+// ------------- test model signature ------------------------------------------
+
+using SignatureTest = MujocoTest;
+
+TEST_F(SignatureTest, UserSensorDim) {
+  static constexpr char xml_1[] = R"(
+  <mujoco>
+    <sensor>
+      <user dim="1"/>
+    </sensor>
+  </mujoco>
+  )";
+  static constexpr char xml_2[] = R"(
+  <mujoco>
+    <sensor>
+      <user dim="2"/>
+    </sensor>
+  </mujoco>
+  )";
+
+  std::array<char, 1024> err;
+  MjModelPtr m1 = LoadModelFromString(xml_1, err.data(), err.size());
+  ASSERT_THAT(m1.get(), NotNull()) << err.data();
+  MjModelPtr m2 = LoadModelFromString(xml_2, err.data(), err.size());
+  ASSERT_THAT(m2.get(), NotNull()) << err.data();
+
+  // the models differ only in the dim of a user sensor
+  EXPECT_EQ(m1->nsensordata, 1);
+  EXPECT_EQ(m2->nsensordata, 2);
+  EXPECT_NE(m1->signature, m2->signature);
+}
+
 }  // namespace
 }  // namespace mujoco
