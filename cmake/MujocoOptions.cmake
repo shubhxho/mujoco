@@ -126,4 +126,9 @@ set(EXTRA_LINK_OPTIONS ${EXTRA_LINK_OPTIONS} ${MUJOCO_HARDEN_LINK_OPTIONS})
 
 if(WIN32)
   add_definitions(-D_CRT_SECURE_NO_WARNINGS -D_CRT_SECURE_NO_DEPRECATE)
+  if(NOT MSVC)
+    # MinGW links the msvcrt printf by default, which does not implement the C99 "z" and "ll"
+    # length modifiers. Select MinGW's own C99-conformant stdio implementation instead.
+    add_definitions(-D__USE_MINGW_ANSI_STDIO=1)
+  endif()
 endif()

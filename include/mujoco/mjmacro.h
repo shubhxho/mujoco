@@ -28,7 +28,12 @@
 
 // annotation for functions that accept printf-like variadic arguments
 #ifndef mjPRINTFLIKE
-  #if defined(__GNUC__)
+  #if defined(__MINGW32__) && !defined(__clang__)
+    // on MinGW, GCC maps the "printf" archetype to the msvcrt format checker, which rejects C99
+    // conversions such as "%zu"; MuJoCo's variadic loggers always use C99 formatting. clang does
+    // not remap the archetype and does not accept "gnu_printf", so it keeps "printf" below.
+    #define mjPRINTFLIKE(n, m) __attribute__((format(gnu_printf, n, m)))
+  #elif defined(__GNUC__)
     #define mjPRINTFLIKE(n, m) __attribute__((format(printf, n, m)))
   #else
     #define mjPRINTFLIKE(n, m)
