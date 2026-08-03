@@ -161,6 +161,28 @@ def from_zip(file: Union[str, IO[bytes]]) -> _specs.MjSpec:
   return _specs.MjSpec.from_string(xml_string, assets=assets)
 
 
+def _stack_field(elements: Sequence[Any], key: str):
+  """Gathers a field of several element views along a leading dimension.
+
+  Args:
+    elements: The element views to gather the field from.
+    key: The name of the field.
+  Returns:
+    A list with one entry per element, i.e. of length len(elements).
+  """
+  items = []
+  for e in elements:
+    value = getattr(e, key)
+    # Fields that are scalar per element are exposed as singleton arrays, so
+    # unpacking them gives exactly one entry per element. All other fields keep
+    # their own shape and are stacked instead.
+    if getattr(value, 'shape', None) == (1,):
+      items.extend(value)
+    else:
+      items.append(value)
+  return items
+
+
 class _MjBindModel:
   """Wrapper for MjModel that allows binding multiple specs."""
 
@@ -168,10 +190,7 @@ class _MjBindModel:
     object.__setattr__(self, 'elements', elements)
 
   def __getattr__(self, key: str):
-    items = []
-    for e in self.elements:
-      items.extend(getattr(e, key))
-    return items
+    return _stack_field(self.elements, key)
 
   def __setattr__(self, key: str, value: Any):
     raise AttributeError(f'Cannot set {key} on MjModel.')
@@ -184,10 +203,7 @@ class _MjBindData:
     object.__setattr__(self, 'elements', elements)
 
   def __getattr__(self, key: str):
-    items = []
-    for e in self.elements:
-      items.extend(getattr(e, key))
-    return items
+    return _stack_field(self.elements, key)
 
   def __setattr__(self, key: str, value: Any):
     value_it = iter(value)

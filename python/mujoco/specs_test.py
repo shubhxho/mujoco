@@ -1517,6 +1517,40 @@ class SpecsTest(absltest.TestCase):
     ):
       print(mj_model.bind(invalid_spec.body('main')))
 
+  def test_bind_batch_dimension(self):
+    spec = mujoco.MjSpec.from_string("""
+    <mujoco>
+      <worldbody>
+        <body name="main">
+          <geom name="geom1" size="1 2 3" type="box" pos="0 1 0"/>
+          <geom name="geom2" size="4 5 6" type="box" pos="0 2 0"/>
+        </body>
+      </worldbody>
+    </mujoco>
+    """)
+    mj_model = spec.compile()
+    mj_data = mujoco.MjData(mj_model)
+    mujoco.mj_forward(mj_model, mj_data)
+    geoms = spec.geoms
+
+    # Binding a single element is unbatched.
+    self.assertEqual(np.asarray(mj_model.bind(geoms[0]).size).shape, (3,))
+    self.assertEqual(np.asarray(mj_data.bind(geoms[0]).xpos).shape, (3,))
+
+    # Binding a sequence adds a leading dimension, also if it has length one.
+    self.assertEqual(np.asarray(mj_model.bind(geoms[0:1]).size).shape, (1, 3))
+    self.assertEqual(np.asarray(mj_model.bind(geoms[0:2]).size).shape, (2, 3))
+    self.assertEqual(np.asarray(mj_data.bind(geoms[0:1]).xpos).shape, (1, 3))
+    self.assertEqual(np.asarray(mj_data.bind(geoms[0:2]).xpos).shape, (2, 3))
+    np.testing.assert_array_equal(mj_model.bind(geoms[0:1]).size, [[1, 2, 3]])
+    np.testing.assert_array_equal(
+        mj_model.bind(geoms[0:2]).size, [[1, 2, 3], [4, 5, 6]]
+    )
+
+    # Fields that are scalar per element only have the leading dimension.
+    self.assertEqual(np.asarray(mj_model.bind(geoms[0:1]).group).shape, (1,))
+    self.assertEqual(np.asarray(mj_model.bind(geoms[0:2]).group).shape, (2,))
+
   def test_incorrect_hfield_size(self):
     nrow = 300
     ncol = 400

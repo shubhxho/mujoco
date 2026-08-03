@@ -219,6 +219,13 @@ class SupportTest(parameterized.TestCase):
 
     np.testing.assert_array_equal(mx.bind(s.geoms).size, m.geom_size)
     np.testing.assert_array_equal(dx.bind(mx, s.geoms).xpos, d.geom_xpos)
+    # binding a sequence keeps the leading dimension, also if it has length one
+    self.assertEqual(mx.bind(s.geoms[0]).size.shape, (3,))
+    self.assertEqual(mx.bind(s.geoms[0:1]).size.shape, (1, 3))
+    self.assertEqual(mx.bind(s.geoms[0:2]).size.shape, (2, 3))
+    self.assertEqual(dx.bind(mx, s.geoms[0]).xpos.shape, (3,))
+    self.assertEqual(dx.bind(mx, s.geoms[0:1]).xpos.shape, (1, 3))
+    self.assertEqual(dx.bind(mx, s.geoms[0:2]).xpos.shape, (2, 3))
     for i in range(m.ngeom):
       np.testing.assert_array_equal(m.bind(s.geoms[i]).size, m.geom_size[i, :])
       np.testing.assert_array_equal(mx.bind(s.geoms[i]).size, m.geom_size[i, :])
