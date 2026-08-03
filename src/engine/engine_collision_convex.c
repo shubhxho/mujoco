@@ -1101,8 +1101,9 @@ static inline void addVert(mjCCDObj* obj, mjtNum x, mjtNum y, mjtNum z) {
 }
 
 
-// add vertex to prism
-static inline void addPrismVert(mjCCDObj* obj, int r, int c, int i, mjtNum dx, mjtNum dy, mjtNum margin) {
+// add vertex to prism, raising the top vertex by zoffset
+static inline void addPrismVert(mjCCDObj* obj, int r, int c, int i, mjtNum dx, mjtNum dy,
+                                mjtNum zoffset) {
   // move old data
   mji_copy3(obj->data.hfield.prism[0], obj->data.hfield.prism[1]);
   mji_copy3(obj->data.hfield.prism[1], obj->data.hfield.prism[2]);
@@ -1116,8 +1117,8 @@ static inline void addPrismVert(mjCCDObj* obj, int r, int c, int i, mjtNum dx, m
   obj->data.hfield.prism[2][1] = obj->data.hfield.prism[5][1] = dy*(r + dr) - obj->size[1];
   obj->data.hfield.prism[5][2] = obj->data.hfield.hfield_data[(r + dr)*obj->data.hfield.hfield_ncol + c]*obj->size[2];
 
-  // factor in margin
-  obj->data.hfield.prism[5][2] += margin;
+  // inflate the prism
+  obj->data.hfield.prism[5][2] += zoffset;
 }
 
 
@@ -1223,8 +1224,13 @@ int mjc_ConvexHField(const mjModel* m, mjData* d, mjPreContact* con, int g1, int
   rmin = mjMAX(0, rmin);
   rmax = mjMIN(nrow-1, rmax);
 
-  // geom margin needed for actual collision test
+  // geom margin needed for actual collision test: the support function of geom2 inflates it by
+  // half the margin, the hfield is inflated by the other half when the prism is constructed
   obj2.margin = margin;
+  mjtNum halfmargin = 0.5*margin;
+
+  // lowest point of geom2 that can be reached once both geoms are inflated
+  zmin -= halfmargin;
 
   // compute real-valued grid step
   mjtNum dx = (2.0*size0) / (ncol-1);
@@ -1237,12 +1243,12 @@ int mjc_ConvexHField(const mjModel* m, mjData* d, mjPreContact* con, int g1, int
   // process all prisms in subgrid
   int ncon = 0;
   for (int r=rmin; r < rmax; r++) {
-    addPrismVert(&obj1, r, cmin, 0, dx, dy, margin);
-    addPrismVert(&obj1, r, cmin, 1, dx, dy, margin);
+    addPrismVert(&obj1, r, cmin, 0, dx, dy, halfmargin);
+    addPrismVert(&obj1, r, cmin, 1, dx, dy, halfmargin);
     for (int c=cmin + 1; c <= cmax; c++) {
       for (int i=0; i < 2; i++) {
         // send vertex to prism constructor
-        addPrismVert(&obj1, r, c, i, dx, dy, margin);
+        addPrismVert(&obj1, r, c, i, dx, dy, halfmargin);
 
         // prism height test
         if (prism[3][2] < zmin && prism[4][2] < zmin && prism[5][2] < zmin) {
@@ -1250,7 +1256,7 @@ int mjc_ConvexHField(const mjModel* m, mjData* d, mjPreContact* con, int g1, int
         }
 
         // run penetration function, save contact
-        if (mjc_penetration(m, d, &obj1, &obj2, con + ncon, 1, 0.0)) {
+        if (mjc_penetration(m, d, &obj1, &obj2, con + ncon, 1, margin)) {
           // transform to global coordinates
           mji_copy3(local_dir, con[ncon].normal);
           mji_copy3(local_pos, con[ncon].pos);

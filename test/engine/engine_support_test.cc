@@ -746,6 +746,46 @@ TEST_F(SupportTest, GeomDistanceFromToFlipped) {
   }
 }
 
+// flat heightfield, elevation data defaults to zero, top surface at z=0
+static constexpr char GeomDistanceTestingModel3[] = R"(
+<mujoco>
+  <asset>
+    <hfield name="flat" nrow="2" ncol="2" size="1 1 1 .1"/>
+  </asset>
+
+  <worldbody>
+    <geom type="hfield" hfield="flat"/>
+    <geom type="sphere" size=".1" pos="-.3 .3 .5"/>
+  </worldbody>
+</mujoco>
+)";
+
+TEST_F(SupportTest, GeomDistanceHfield) {
+  char error[1024];
+  MjModelPtr model =
+      LoadModelFromString(GeomDistanceTestingModel3, error, sizeof(error));
+  ASSERT_THAT(model.get(), NotNull()) << error;
+  MjDataPtr data = MakeData(model);
+  mj_kinematics(model.get(), data.get());
+
+  // the sphere hovers 0.4 above the heightfield, distance must not be negative
+  for (int flag : {0, (int)mjDSBL_NATIVECCD}) {
+    model->opt.disableflags = flag;
+
+    // hfield-sphere, distmax larger than the gap
+    EXPECT_THAT(mj_geomDistance(model.get(), data.get(), 0, 1, 1.0, nullptr),
+                MjNear(0.4, 1e-4, 1e-3));
+
+    // sphere-hfield, flipped order
+    EXPECT_THAT(mj_geomDistance(model.get(), data.get(), 1, 0, 1.0, nullptr),
+                MjNear(0.4, 1e-4, 1e-3));
+
+    // hfield-sphere, distmax smaller than the gap
+    EXPECT_EQ(mj_geomDistance(model.get(), data.get(), 0, 1, 0.2, nullptr),
+              0.2);
+  }
+}
+
 static constexpr char kSetKeyframeTestingModel[] = R"(
 <mujoco>
   <size nkey="2"/>

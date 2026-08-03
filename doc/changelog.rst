@@ -63,6 +63,11 @@ Bug fixes
   large penetration depth between nearly touching thin boxes with positive margin, causing resting stacks to explode.
 - Fixed a bug in the box-box collider where penetrations deeper than a box's smallest half-size could produce no
   contacts, letting boxes tunnel through thin boxes. Fixes :issue:`1800`.
+- Fixed a bug in the heightfield collider where the margin was applied to both the heightfield prism and the colliding
+  geom and then not subtracted from the penetration depth, so reported distances were too small by 1.5 times the
+  margin. Separated geoms therefore got negative distances from :ref:`mj_geomDistance` and from the
+  :ref:`distance<sensor-distance>` and :ref:`fromto<sensor-fromto>` sensors, which pass their cutoff as the margin.
+  Fixes :issue:`1784`.
 
 Version 3.11.0 (July 27, 2026)
 ------------------------------
