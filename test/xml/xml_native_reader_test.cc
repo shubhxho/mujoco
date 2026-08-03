@@ -1165,6 +1165,52 @@ TEST_F(XMLReaderTest, IncludeAbsoluteMeshDirTest) {
   mj_deleteModel(model);
 }
 
+TEST_F(XMLReaderTest, IncludeMeshDirFlexcompTest) {
+  static constexpr char xml[] = R"(
+  <mujoco>
+    <include file="flex.xml"/>
+  </mujoco>
+  )";
+  static constexpr char flex[] = R"(
+  <mujoco>
+    <compiler meshdir="meshes"/>
+    <worldbody>
+      <flexcomp name="flex" type="mesh" file="cube.obj" rigid="true"/>
+    </worldbody>
+  </mujoco>
+  )";
+  static constexpr char cube[] = R"(
+  v -1 -1 -1
+  v  1 -1 -1
+  v  1  1 -1
+  v -1  1 -1
+  v -1 -1  1
+  v  1 -1  1
+  v  1  1  1
+  v -1  1  1
+  f 1 2 3 4
+  f 2 6 7 3
+  f 5 8 7 6
+  f 1 4 8 5
+  f 4 3 7 8
+  f 1 5 6 2)";
+
+  MockFilesystem fs("IncludeMeshDirFlexcompTest");
+  fs.AddFile("meshes/cube.obj", (const unsigned char*) cube, sizeof(cube));
+  fs.AddFile("flex.xml", (const unsigned char*) flex, sizeof(flex));
+  fs.AddFile("model.xml", (const unsigned char*) xml, sizeof(xml));
+  std::string modelpath = fs.FullPath("model.xml");
+
+  std::array<char, 1024> error;
+  // the flexcomp file must be resolved against meshdir, not the model dir
+  mjModel* model = mj_loadXML(modelpath.c_str(), nullptr,
+                              error.data(), error.size());
+  ASSERT_THAT(model, NotNull()) << error.data();
+  EXPECT_EQ(model->nflex, 1);
+
+  mj_deleteModel(model);
+}
+
 TEST_F(XMLReaderTest, ParsePolycoef) {
   static constexpr char xml[] = R"(
   <mujoco>
