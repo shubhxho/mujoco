@@ -105,6 +105,40 @@ MjStruct: TypeAlias = Union[
 ]
 
 
+def _referenced_assets(spec: _specs.MjSpec) -> dict[str, str]:
+  """Finds the asset files referenced by the elements of a spec.
+
+  Args:
+    spec: The mjSpec to inspect.
+  Returns:
+    A dict mapping the name under which the compiler looks up an asset to the
+    path at which the asset is expected on the filesystem.
+  """
+  references = []
+  for mesh in spec.meshes:
+    references.append((mesh.compiler.meshdir, mesh.file))
+  for hfield in spec.hfields:
+    references.append((hfield.compiler.meshdir, hfield.file))
+  for skin in spec.skins:
+    references.append((skin.compiler.meshdir, skin.file))
+  for texture in spec.textures:
+    references.append((texture.compiler.texturedir, texture.file))
+    for cubefile in texture.cubefiles:
+      references.append((texture.compiler.texturedir, cubefile))
+
+  assets = {}
+  for assetdir, filename in references:
+    if not filename:
+      continue
+    # the compiler resolves an asset relative to its asset directory, and the
+    # result relative to the directory of the model file
+    name = os.path.normpath(os.path.join(assetdir, filename))
+    assets[name.replace(os.path.sep, '/')] = os.path.join(
+        spec.modelfiledir, name
+    )
+  return assets
+
+
 def to_zip(spec: _specs.MjSpec, file: Union[str, IO[bytes]]) -> None:
   """Converts an MjSpec to a zip file.
 
@@ -112,7 +146,12 @@ def to_zip(spec: _specs.MjSpec, file: Union[str, IO[bytes]]) -> None:
     spec: The mjSpec to save to a file.
     file: The path to the file to save to or the file object to write to.
   """
-  files_to_zip = spec.assets
+  files_to_zip = dict(spec.assets)
+  for name, path in _referenced_assets(spec).items():
+    if name in files_to_zip or not os.path.isfile(path):
+      continue
+    with open(path, 'rb') as asset_file:
+      files_to_zip[name] = asset_file.read()
   files_to_zip[spec.modelname + '.xml'] = spec.to_xml()
   if isinstance(file, str):
     directory = os.path.dirname(file)

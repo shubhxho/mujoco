@@ -20,7 +20,7 @@ import math
 import os
 import textwrap
 import typing
-import zipfile  # pylint: disable=unused-import
+import zipfile
 
 from absl import flags
 from absl.testing import absltest
@@ -1929,6 +1929,35 @@ class SpecsTest(absltest.TestCase):
         string_spec = mujoco.MjSpec.from_string(xml_string, assets=assets)
         string_spec.compile()
         self.assertEqual(spec.to_xml(), string_spec.to_xml())
+
+  def test_to_zip_includes_assets_on_disk(self):
+    """Tests that assets referenced by file are written to a zip file."""
+    model_path = epath.resource_path("mujoco") / "testdata" / "MJCF_NoRoot.zip"
+    directory = self.create_tempdir().full_path
+    with zipfile.ZipFile(model_path.as_posix(), 'r') as zip_file:
+      zip_file.extractall(directory)
+
+    # loading from a file leaves the assets on disk, not in spec.assets
+    spec = mujoco.MjSpec.from_file(
+        os.path.join(directory, 'model_with_assetdir.xml')
+    )
+    self.assertEmpty(spec.assets)
+
+    filename = os.path.join(directory, 'out', 'model.zip')
+    spec.to_zip(filename)
+    self.assertEmpty(spec.assets)
+
+    with zipfile.ZipFile(filename, 'r') as zip_file:
+      namelist = zip_file.namelist()
+    self.assertIn(spec.modelname + '.xml', namelist)
+    self.assertIn('meshes/cube.stl', namelist)
+    self.assertIn('meshes/cube.msh', namelist)
+    self.assertIn('meshes/more_meshes/cube.stl', namelist)
+    self.assertIn('textures/deepmind.png', namelist)
+
+    zipped_spec = mujoco.MjSpec.from_zip(filename)
+    zipped_spec.compile()
+    self.assertEqual(zipped_spec.to_xml(), spec.to_xml())
 
   def test_rangefinder_sensor(self):
     """Test rangefinder sensor with mjSpec, iterative model building."""

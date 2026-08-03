@@ -63,6 +63,9 @@ Bug fixes
   large penetration depth between nearly touching thin boxes with positive margin, causing resting stacks to explode.
 - Fixed a bug in the box-box collider where penetrations deeper than a box's smallest half-size could produce no
   contacts, letting boxes tunnel through thin boxes. Fixes :issue:`1800`.
+- ``MjSpec.to_zip`` now also archives the meshes, height fields, skins and textures that the spec references by file
+  name, rather than only the assets held in ``spec.assets``. A spec loaded from an XML file on disk previously
+  serialized to an archive containing nothing but the model XML. Fixes :issue:`3104`.
 
 Version 3.11.0 (July 27, 2026)
 ------------------------------
