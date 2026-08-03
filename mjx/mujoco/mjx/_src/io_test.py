@@ -893,6 +893,38 @@ class DataIOTest(parameterized.TestCase):
     # calling make_data.  they should be interchangeable for jax functions:
     step_fn_jit(mjx.make_data(m, impl=impl))
 
+  def test_put_data_x64(self):
+    """Test that put_data yields x64 dtypes when jax_enable_x64 is set."""
+    # jax_enable_x64 is process global, restore it when the test is done
+    self.addCleanup(
+        jax.config.update, 'jax_enable_x64', jax.config.jax_enable_x64
+    )
+    jax.config.update('jax_enable_x64', True)
+
+    m = mujoco.MjModel.from_xml_string(_MULTIPLE_CONSTRAINTS)
+    d = mujoco.MjData(m)
+    mujoco.mj_step(m, d, 2)
+    mx = mjx.put_model(m, impl='jax')
+    dx = mjx.put_data(m, d, impl='jax')
+
+    # mjData stores these as int32, put_data must widen them to the int type
+    # jax picks, which is what mjx.step emits
+    int_ = jp.zeros(1, int).dtype
+    self.assertEqual(int_, np.int64)
+    self.assertEqual(dx._impl.contact.geom1.dtype, int_)
+    self.assertEqual(dx._impl.contact.geom2.dtype, int_)
+    self.assertEqual(dx._impl.contact.geom.dtype, int_)
+    self.assertEqual(dx._impl.ten_wrapadr.dtype, int_)
+    self.assertEqual(dx._impl.ten_wrapnum.dtype, int_)
+    self.assertEqual(dx._impl.wrap_obj.dtype, int_)
+
+    # mjx/viewer.py compiles step ahead of time for the Data returned by
+    # put_data, then feeds each step result back in, so step must accept its
+    # own output.  make_data must remain interchangeable with put_data too.
+    step_fn = jax.jit(mjx.step).lower(mx, dx).compile()
+    step_fn(mx, step_fn(mx, dx))
+    step_fn(mx, mjx.make_data(m, impl='jax'))
+
   def test_contact_elliptic_condim1(self):
     """Test that condim=1 with ConeType.ELLIPTIC is not implemented."""
     m = mujoco.MjModel.from_xml_string("""

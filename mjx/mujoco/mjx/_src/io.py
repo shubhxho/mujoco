@@ -670,7 +670,8 @@ def _make_data_jax(
   efc_address = constraint.make_efc_address(m, dim, efc_type)
 
   float_ = jp.zeros(1, float).dtype
-  int_ = np.int32
+  # let jax pick int precision, for interop with jax_enable_x64
+  int_ = jp.zeros(1, int).dtype
   contact = _make_data_contact_jax(dim, efc_address)
 
   if m.opt.cone == types.ConeType.ELLIPTIC and np.any(contact.dim == 1):
@@ -681,10 +682,10 @@ def _make_data_jax(
   zero_impl_fields = {
       'solver_niter': (int_,),
       'cinert': (m.nbody, 10, float_),
-      'ten_wrapadr': (m.ntendon, np.int32),
-      'ten_wrapnum': (m.ntendon, np.int32),
+      'ten_wrapadr': (m.ntendon, int_),
+      'ten_wrapnum': (m.ntendon, int_),
       'ten_J': (m.ntendon, m.nv, float_),
-      'wrap_obj': (m.nwrap, 2, np.int32),
+      'wrap_obj': (m.nwrap, 2, int_),
       'wrap_xpos': (m.nwrap, 6, float_),
       'actuator_moment': (m.nu, m.nv, float_),
       'crb': (m.nbody, 10, float_),
@@ -941,6 +942,12 @@ def _put_contact(
     fields = jax.tree_util.tree_map(lambda *x: np.concatenate(x), fields, zero)
     fields = jax.tree_util.tree_map(lambda x: x[contact_map], fields)
 
+  # mjData holds geom ids as int32, but jitted MJX functions emit them at the
+  # int precision jax picks, so cast for interop with jax_enable_x64
+  int_ = jp.zeros(1, int).dtype
+  for name in ('geom1', 'geom2', 'geom'):
+    fields[name] = fields[name].astype(int_)
+
   fields['dim'] = dim
   fields['efc_address'] = efc_address
 
@@ -991,6 +998,11 @@ def _put_data_jax(
   }
   # MJX does not support islanding, so only transfer the first solver_niter
   impl_fields['solver_niter'] = impl_fields['solver_niter'][0]
+
+  # match the int precision used by make_data and by jitted MJX functions
+  int_ = jp.zeros(1, int).dtype
+  for name in ('solver_niter', 'ten_wrapadr', 'ten_wrapnum', 'wrap_obj'):
+    impl_fields[name] = impl_fields[name].astype(int_)
 
   # convert sparse actuator_moment to dense matrix
   moment = np.zeros((m.nu, m.nv))
