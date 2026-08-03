@@ -553,6 +553,25 @@ TEST_F(MjCMeshTest, MissingFaceAllowedConvexInertia) {
   mj_deleteModel(model);
 }
 
+TEST_F(MjCMeshTest, UnreferencedMeshConvexInertia) {
+  static constexpr char xml[] = R"(
+  <mujoco>
+    <asset>
+      <mesh name="orphan" inertia="convex"
+        vertex="0 0 1  1 0 0  0 1 0  -1 0 0  0 -1 0"
+        face="0 1 2  0 2 3  0 3 4  0 4 1  1 4 3  1 3 2"/>
+    </asset>
+  </mujoco>
+  )";
+  std::array<char, 1024> error;
+  MjModelPtr model = LoadModelFromString(xml, error.data(), error.size());
+  ASSERT_THAT(model.get(), NotNull()) << error.data();
+  EXPECT_EQ(model->nmesh, 1);
+
+  // the convex hull is required by the inertia type, even without a geom
+  EXPECT_NE(model->mesh_graphadr[0], -1);
+}
+
 TEST_F(MjCMeshTest, FlippedFaceFailsExactInertia) {
   static constexpr char xml[] = R"(
   <mujoco>

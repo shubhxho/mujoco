@@ -5265,7 +5265,14 @@ void mjCModel::TryCompile(mjModel*& m, mjData*& d, const mjVFS* vfs) {
   // TODO(quaglino): Consolidate the two calls to pair->Compile() in TryCompile.
   for (auto pair : pairs_) pair->Compile();
 
-  // mark meshes that need convex hull
+  // mark meshes that need convex hull for inertia, including unreferenced meshes
+  for (int i=0; i < meshes_.size(); i++) {
+    if (meshes_[i]->spec.inertia == mjMESH_INERTIA_CONVEX) {
+      meshes_[i]->SetNeedHull(true);
+    }
+  }
+
+  // mark meshes that need convex hull for collisions
   for (int i=0; i < geoms_.size(); i++) {
     bool is_in_pair = false;
     for (const mjCPair* pair : pairs_) {
@@ -5279,8 +5286,7 @@ void mjCModel::TryCompile(mjModel*& m, mjData*& d, const mjVFS* vfs) {
     if (geoms_[i]->mesh &&
         (geoms_[i]->spec.type == mjGEOM_MESH ||
          geoms_[i]->spec.type == mjGEOM_SDF) &&
-        (geoms_[i]->spec.contype || geoms_[i]->spec.conaffinity || is_in_pair ||
-         geoms_[i]->mesh->spec.inertia == mjMESH_INERTIA_CONVEX)) {
+        (geoms_[i]->spec.contype || geoms_[i]->spec.conaffinity || is_in_pair)) {
       geoms_[i]->mesh->SetNeedHull(true);
     }
   }
