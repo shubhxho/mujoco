@@ -606,6 +606,52 @@ TEST_F(PidTest, MultipleActuatorsSamePlugin) {
   }
 }
 
+TEST_F(PidTest, GainsComeFromSteppedModel) {
+  constexpr absl::string_view kModelXml = R"(
+  <mujoco>
+  <extension>
+    <plugin plugin="mujoco.pid">
+      <instance name="pid"><config key="kp" value="KP"/></instance>
+    </plugin>
+  </extension>
+
+  <option gravity="0 0 0" timestep="0.001"/>
+
+  <worldbody>
+    <body>
+      <joint name="j" type="slide"/>
+      <geom size="0.01"/>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <plugin joint="j" plugin="mujoco.pid" instance="pid"/>
+  </actuator>
+  </mujoco>
+  )";
+
+  char error[1024] = {0};
+  MjModelPtr m1 = LoadModelFromString(
+      absl::StrReplaceAll(kModelXml, {{"KP", "4.0"}}), error, sizeof(error));
+  ASSERT_THAT(m1.get(), NotNull()) << error;
+  MjModelPtr m2 = LoadModelFromString(
+      absl::StrReplaceAll(kModelXml, {{"KP", "7.0"}}), error, sizeof(error));
+  ASSERT_THAT(m2.get(), NotNull()) << error;
+
+  // the gains are configuration, which lives in mjModel: an mjData created
+  // from m1 must produce m2's gains when stepped with m2
+  MjDataPtr d = MakeData(m1);
+  d->ctrl[0] = 1.0;
+  mj_step(m2.get(), d.get());
+  EXPECT_DOUBLE_EQ(d->actuator_force[0], 7.0);
+
+  // sanity check: the same mjData stepped with m1 uses m1's gains
+  mj_resetData(m1.get(), d.get());
+  d->ctrl[0] = 1.0;
+  mj_step(m1.get(), d.get());
+  EXPECT_DOUBLE_EQ(d->actuator_force[0], 4.0);
+}
+
 TEST_F(PidTest, InvalidClamp) {
   constexpr absl::string_view kModelXml = R"(
   <mujoco>

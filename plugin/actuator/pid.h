@@ -43,6 +43,10 @@ struct PidConfig {
 };
 
 // An actuator plugin which implements configurable PID control.
+// The instance caches only structural information (which actuators it drives).
+// Gains and clamps are re-read from the mjModel passed to each callback, so
+// that stepping with a model other than the one that created the mjData uses
+// the gains of the stepped model.
 class Pid {
  public:
   // Returns an instance of Pid. The result can be null in case of
@@ -71,7 +75,7 @@ class Pid {
   static void RegisterPlugin();
 
  private:
-  Pid(PidConfig config, std::vector<int> actuators);
+  explicit Pid(std::vector<int> actuators);
 
   // Returns the expected number of activation variables for the instance.
   static int ActDim(const mjModel* m, int instance, int actuator_id);
@@ -85,14 +89,15 @@ class Pid {
     mjtNum integral = 0;
   };
   // Reads data from d->act and returns it as a State struct.
-  State GetState(const mjModel* m, mjData* d, int actuator_idx) const;
+  State GetState(const mjModel* m, mjData* d, int actuator_idx,
+                 const PidConfig& config) const;
 
   // Returns the PID setpoint, which is normally d->ctrl, but can be d->act for
   // actuators with dyntype != none.
   mjtNum GetCtrl(const mjModel* m, const mjData* d, int actuator_idx,
-                 const State& state, bool actearly) const;
+                 const PidConfig& config, const State& state,
+                 bool actearly) const;
 
-  PidConfig config_;
   // set of actuator IDs controlled by this plugin instance.
   std::vector<int> actuators_;
 };

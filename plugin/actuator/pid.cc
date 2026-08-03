@@ -134,13 +134,13 @@ std::unique_ptr<Pid> Pid::Create(const mjModel* m, int instance) {
       return nullptr;
     }
   }
-  return std::unique_ptr<Pid>(new Pid(config, std::move(actuators)));
+  return std::unique_ptr<Pid>(new Pid(std::move(actuators)));
 }
 
 void Pid::Reset(mjtNum* plugin_state) {}
 
 mjtNum Pid::GetCtrl(const mjModel* m, const mjData* d, int actuator_idx,
-                    const State& state,
+                    const PidConfig& config, const State& state,
                     bool actearly) const {
   mjtNum ctrl = 0;
   if (m->actuator_dyntype[actuator_idx] == mjDYN_NONE) {
@@ -161,30 +161,32 @@ mjtNum Pid::GetCtrl(const mjModel* m, const mjData* d, int actuator_idx,
       ctrl = d->act[actadr];
     }
   }
-  if (config_.slew_max.has_value() && state.previous_ctrl_exists) {
-    mjtNum ctrl_min = state.previous_ctrl - *config_.slew_max * m->opt.timestep;
-    mjtNum ctrl_max = state.previous_ctrl + *config_.slew_max * m->opt.timestep;
+  if (config.slew_max.has_value() && state.previous_ctrl_exists) {
+    mjtNum ctrl_min = state.previous_ctrl - *config.slew_max * m->opt.timestep;
+    mjtNum ctrl_max = state.previous_ctrl + *config.slew_max * m->opt.timestep;
     ctrl = mju_clip(ctrl, ctrl_min, ctrl_max);
   }
   return ctrl;
 }
 
 void Pid::ActDot(const mjModel* m, mjData* d, int instance) const {
+  PidConfig config = PidConfig::FromModel(m, instance);
   for (int actuator_idx : actuators_) {
-    State state = GetState(m, d, actuator_idx);
-    mjtNum ctrl = GetCtrl(m, d, actuator_idx, state, /*actearly=*/false);
+    State state = GetState(m, d, actuator_idx, config);
+    mjtNum ctrl = GetCtrl(m, d, actuator_idx, config, state,
+                          /*actearly=*/false);
     mjtNum error = ctrl - d->actuator_length[actuator_idx];
 
     int state_idx = m->actuator_actadr[actuator_idx];
-    if (config_.i_gain) {
+    if (config.i_gain) {
       mjtNum integral = state.integral + error * m->opt.timestep;
-      if (config_.i_max.has_value()) {
-        integral = mju_clip(integral, -*config_.i_max, *config_.i_max);
+      if (config.i_max.has_value()) {
+        integral = mju_clip(integral, -*config.i_max, *config.i_max);
       }
       d->act_dot[state_idx] = (integral - d->act[state_idx]) / m->opt.timestep;
       ++state_idx;
     }
-    if (config_.slew_max.has_value()) {
+    if (config.slew_max.has_value()) {
       d->act_dot[state_idx] = (ctrl - d->act[state_idx]) / m->opt.timestep;
       ++state_idx;
     }
@@ -192,11 +194,12 @@ void Pid::ActDot(const mjModel* m, mjData* d, int instance) const {
 }
 
 void Pid::Compute(const mjModel* m, mjData* d, int instance) {
+  PidConfig config = PidConfig::FromModel(m, instance);
   for (int i = 0; i < actuators_.size(); i++) {
     int actuator_idx = actuators_[i];
-    State state = GetState(m, d, actuator_idx);
-    mjtNum ctrl =
-        GetCtrl(m, d, actuator_idx, state, m->actuator_actearly[actuator_idx]);
+    State state = GetState(m, d, actuator_idx, config);
+    mjtNum ctrl = GetCtrl(m, d, actuator_idx, config, state,
+                          m->actuator_actearly[actuator_idx]);
 
     mjtNum error = ctrl - d->actuator_length[actuator_idx];
 
@@ -207,17 +210,16 @@ void Pid::Compute(const mjModel* m, mjData* d, int instance) {
     mjtNum error_dot = ctrl_dot - d->actuator_velocity[actuator_idx];
 
     mjtNum integral = 0;
-    if (config_.i_gain) {
+    if (config.i_gain) {
       integral = state.integral + error * m->opt.timestep;
-      if (config_.i_max.has_value()) {
-        integral =
-            mju_clip(integral, -*config_.i_max, *config_.i_max);
+      if (config.i_max.has_value()) {
+        integral = mju_clip(integral, -*config.i_max, *config.i_max);
       }
     }
 
-    d->actuator_force[actuator_idx] = config_.p_gain * error +
-                                      config_.d_gain * error_dot +
-                                      config_.i_gain * integral;
+    d->actuator_force[actuator_idx] = config.p_gain * error +
+                                      config.d_gain * error_dot +
+                                      config.i_gain * integral;
   }
 }
 
@@ -234,13 +236,14 @@ int Pid::ActDim(const mjModel* m, int instance, int actuator_id) {
   return (i_gain ? 1 : 0) + (HasSlew(m, instance) ? 1 : 0);
 }
 
-Pid::State Pid::GetState(const mjModel* m, mjData* d, int actuator_idx) const {
+Pid::State Pid::GetState(const mjModel* m, mjData* d, int actuator_idx,
+                         const PidConfig& config) const {
   State state;
   int state_idx = m->actuator_actadr[actuator_idx];
-  if (config_.i_gain) {
+  if (config.i_gain) {
     state.integral = d->act[state_idx++];
   }
-  if (config_.slew_max.has_value()) {
+  if (config.slew_max.has_value()) {
     state.previous_ctrl = d->act[state_idx++];
     state.previous_ctrl_exists = d->time > 0;
   }
@@ -294,7 +297,6 @@ void Pid::RegisterPlugin() {
   mjp_registerPlugin(&plugin);
 }
 
-Pid::Pid(PidConfig config, std::vector<int> actuators)
-    : config_(std::move(config)), actuators_(std::move(actuators)) {}
+Pid::Pid(std::vector<int> actuators) : actuators_(std::move(actuators)) {}
 
 }  // namespace mujoco::plugin::actuator
